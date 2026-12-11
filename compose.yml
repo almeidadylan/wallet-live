@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:18.1-alpine3.23
+    container_name: wallet-live-db
+    environment:
+      POSTGRES_USER: postgresql
+      POSTGRES_PASSWORD: postgresql
+      POSTGRES_DB: postgresql
+    ports:
+      - 5432:5432
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+volumes:
+  postgres:
