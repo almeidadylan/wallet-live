@@ -4,6 +4,7 @@ use axum_extra::extract::{CookieJar, cookie::Cookie};
 use serde::Deserialize;
 
 use crate::{app::AppState, auth::user::{UnauthenticatedUser, User}, error::AppError, repository::Repository};
+use Respository::OwnedAsset;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -45,10 +46,58 @@ async fn login(
     Ok((jar.add(cookie), Redirect::to("/")))
 }
 
-async fn index(maybe_user: Option<User>) -> Result<Response, AppError> {
+pub async fn logout(_jar: CookieJar) -> impl IntoResponse {
+    (jar.remove("token")), Redirect::to("/login")
+}
+
+async fn index(maybe_user: Option<User>) -> Result<Redirect, AppError> {
     match maybe_user {
-        Some(user) => Ok(Html(format!("Hello, {}", user.username())).into_response()),
-        None => Ok(Redirect::to("/login").into_response()),
+        Some(_) => Ok(Redirect::to("/assets")),
+        None => Ok(Redirect::to("/login")),
     }
 }
 
+#[derive(Template)]
+#[template(path = "assets.html")]
+struct AssetsPage {
+    owned_assets: Vec<OwnedAsset>,
+    available_assets: Vec<Asset>,
+    user: User,
+}
+
+pub async assets(repository: Repository, user: User) -> Result<Html<String>, AppError> {
+    let (owned_assets, available_assets) = try_join!(
+        repository.list_owned_assets(user.id()),
+        repository.list_assets()
+    )?;
+    let html = AssetsPage {
+        owned_assets,
+        available_assets,
+        user,
+    }
+    render()?;
+    Ok(Html(html))
+}
+
+#[derive(Deserialize)]
+pub struct PurchaseAssetForm {
+    asset_id: i64,
+    unit_value: i64,
+    quantity: f64,
+}
+
+pub async fn purchase_asset(
+    repository: Repository,
+    user: User,
+    Form(request): Form<PurchaseAssetForm>
+) -> Result<Redirect, AppError> {
+    repository
+        .insert_owned_asset(
+            user.id(), 
+            request.asset_id, 
+            request.unit_value, 
+            request.quantity
+        )
+        .await?;
+    Ok(Redirect::to("/assets"))
+}
